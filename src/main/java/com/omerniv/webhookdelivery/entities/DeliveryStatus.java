@@ -1,5 +1,6 @@
 package com.omerniv.webhookdelivery.entities;
 
+import com.fasterxml.jackson.annotation.JsonValue;
 import jakarta.persistence.EnumeratedValue;
 
 /** A delivery stays pending between retries; delivered and failed are final. */
@@ -8,11 +9,12 @@ public enum DeliveryStatus {
     DELIVERED("delivered"),
     FAILED("failed");
 
-    /** Stored instead of the constant name, because the table only accepts these lowercase values. */
+    /** Used in the table and the API instead of the constant name, because both define these lowercase values. */
+    @JsonValue
     @EnumeratedValue
-    private final String databaseValue;
+    private final String value;
 
-    DeliveryStatus(String databaseValue) {
-        this.databaseValue = databaseValue;
+    DeliveryStatus(String value) {
+        this.value = value;
     }
 }
