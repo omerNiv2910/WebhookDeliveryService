@@ -1,17 +1,21 @@
-package com.omerniv.webhookdelivery.api;
+package com.omerniv.webhookdelivery.exceptions;
 
-import com.omerniv.webhookdelivery.service.InvalidRequestException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** Answers 400 when a service rejects the input, whichever controller was called. */
+/** Turns the exceptions services throw into HTTP error responses, whichever controller was called. */
 @RestControllerAdvice
 class ApiExceptionHandler {
 
     @ExceptionHandler(InvalidRequestException.class)
     ProblemDetail handleInvalidRequest(InvalidRequestException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+    }
+
+    @ExceptionHandler(EventNotFoundException.class)
+    ProblemDetail handleEventNotFound(EventNotFoundException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 }

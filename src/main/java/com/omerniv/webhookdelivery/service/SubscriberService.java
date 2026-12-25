@@ -2,6 +2,7 @@ package com.omerniv.webhookdelivery.service;
 
 import com.omerniv.webhookdelivery.dao.SubscriberDao;
 import com.omerniv.webhookdelivery.entities.Subscriber;
+import com.omerniv.webhookdelivery.exceptions.InvalidRequestException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Set;
