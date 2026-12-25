@@ -1,4 +1,4 @@
-package com.omerniv.webhookdelivery.persistence;
+package com.omerniv.webhookdelivery.dao;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;

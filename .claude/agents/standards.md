@@ -10,8 +10,8 @@ The team's standards:
 - Names say what a thing is or does, using the assignment's vocabulary consistently.
 - Variable and function (method) names are in camelCase. The exception is constants: those given in the assignment keep exactly the name written there, and any other constant uses Java's usual `UPPER_SNAKE_CASE`. A violation is always a **must fix**.
 - Each class and method has one clear job. Prefer early returns to deep nesting.
-- `api` handles HTTP only, `domain` does not depend on the other packages, `entities` holds the JPA entities and their key and enum types, `persistence` owns database access, and `delivery` owns sending and retrying.
-- Use constructor injection, final fields, and records for immutable data. Do not expose entities or persistence types through the API.
+- `api` handles HTTP only, `domain` does not depend on the other packages, `entities` holds the JPA entities and their key and enum types, `service` validates input, owns transactions and knows nothing about HTTP, `dao` owns database access, and `delivery` owns sending and retrying.
+- Use constructor injection, final fields, and records for immutable data. A request body may be an entity if the caller cannot set the fields the service controls, such as generated ids. Never return entities or other persistence types from the API.
 - Handle errors where something useful can be done, and never swallow them. Log with identifiers, never with secrets.
 - Put timeouts, retry limits and similar values in named configuration.
 - Comments explain why, not what. No dead code, no commented-out code.

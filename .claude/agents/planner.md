@@ -10,7 +10,7 @@ Read the assignment text you were given and the existing code before proposing a
 
 Return a plan containing:
 - **Goal**: the assignment requirement this covers, quoted or cited.
-- **Design**: the types, endpoints, data and flow, placed in the existing packages (`api`, `delivery`, `domain`, `entities`, `persistence`).
+- **Design**: the types, endpoints, data and flow, placed in the existing packages (`api`, `dao`, `delivery`, `domain`, `entities`, `service`).
 - **Decisions**: each real trade-off, your choice and the reason. For delivery work, consider duplicate deliveries, retries and backoff, timeouts, crashes mid-delivery, concurrency and slow subscribers, wherever they apply.
 - **Steps**: small and ordered, naming the files each one touches.
 - **Acceptance criteria**: observable behaviours the tester can check.

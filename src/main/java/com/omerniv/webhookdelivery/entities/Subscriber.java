@@ -1,5 +1,7 @@
 package com.omerniv.webhookdelivery.entities;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -17,11 +19,14 @@ import java.util.UUID;
 /**
  * A receiver's URL and the event types it wants delivered there.
  * Stored as a subscription: its id is the {@code subscription_id} in the API and the tables.
+ * Also the request body of {@code POST /subscriptions}.
  */
 @Entity
 @Table(name = "subscriptions")
 public class Subscriber {
 
+    /** Read-only in JSON, so an id sent by a caller is ignored. If it were set, persist would fail. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -38,9 +43,11 @@ public class Subscriber {
     protected Subscriber() {
     }
 
-    public Subscriber(String url, Set<String> eventTypes) {
+    @JsonCreator
+    public Subscriber(@JsonProperty("url") String url, @JsonProperty("event_types") Set<String> eventTypes) {
         this.url = url;
-        this.eventTypes = new HashSet<>(eventTypes);
+        // A missing event_types becomes empty, so that SubscriberService rejects both the same way.
+        this.eventTypes = eventTypes == null ? new HashSet<>() : new HashSet<>(eventTypes);
     }
 
     /** Null until the subscriber is persisted. */

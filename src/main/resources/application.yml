@@ -1,6 +1,8 @@
 spring:
   application:
     name: webhook-delivery-service
+  jpa:
+    open-in-view: false # database access stays inside service transactions
 
 server:
   port: 8080
