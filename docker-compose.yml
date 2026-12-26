@@ -7,6 +7,9 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/webhook
       SPRING_DATASOURCE_USERNAME: webhook
       SPRING_DATASOURCE_PASSWORD: webhook
+      RETRY_BASE_DELAY_MS: ${RETRY_BASE_DELAY_MS:-1000}
+      DELIVERY_TIMEOUT_MS: ${DELIVERY_TIMEOUT_MS:-5000}
+      MAX_ATTEMPTS: ${MAX_ATTEMPTS:-5}
     depends_on:
       postgres:
         condition: service_healthy
@@ -26,6 +29,12 @@ services:
       timeout: 3s
       retries: 30
 
+  # The assignment's mock subscriber, unmodified.
+  receiver:
+    build: ./flaky-receiver
+    ports:
+      - "9000:9000"
+
   # Throwaway database for the tests. A plain `docker compose up` does not start it.
   postgres-test:
     image: postgres:17
@@ -37,6 +46,21 @@ services:
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck: *postgres-healthcheck
+
+  # Runs the tests once: docker compose run --rm tests
+  tests:
+    build:
+      context: .
+      target: build # the stage that has Maven and the source
+    profiles:
+      - tests
+    command: mvn -B test
+    environment:
+      # Replaces the address in application-test.yml, which is for tests run on the host.
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-test:5432/webhook
+    depends_on:
+      postgres-test:
+        condition: service_healthy
 
 volumes:
   postgres-data:
