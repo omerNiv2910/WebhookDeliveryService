@@ -1,2 +1,2 @@
-/** Everything that talks to Kafka, where an event waits until it is processed. */
+/** Kafka setup. An accepted event waits in Kafka until it is processed. */
 package com.omerniv.webhookdelivery.kafka;
