@@ -3,6 +3,18 @@ spring:
     name: webhook-delivery-service
   jpa:
     open-in-view: false # database access stays inside service transactions
+  jackson:
+    deserialization:
+      use-big-decimal-for-floats: true # keeps payload numbers exact; a double would round them
+  kafka:
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all # a write counts only when every in-sync replica has it
+      properties: # POST /events fails after at most about 8 s without Kafka: max.block.ms + delivery.timeout.ms
+        max.block.ms: 3000 # waiting for the broker, before the write is queued
+        request.timeout.ms: 3000 # one attempt to write
+        delivery.timeout.ms: 5000 # all attempts to write, including retries
 
 server:
   port: 8080

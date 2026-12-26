@@ -5,7 +5,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** Turns the exceptions services throw into HTTP error responses, whichever controller was called. */
+/** Turns the application's exceptions into HTTP error responses, whichever controller was called. */
 @RestControllerAdvice
 class ApiExceptionHandler {
 
@@ -17,5 +17,10 @@ class ApiExceptionHandler {
     @ExceptionHandler(EventNotFoundException.class)
     ProblemDetail handleEventNotFound(EventNotFoundException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(EventNotAcceptedException.class)
+    ProblemDetail handleEventNotAccepted(EventNotAcceptedException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
     }
 }

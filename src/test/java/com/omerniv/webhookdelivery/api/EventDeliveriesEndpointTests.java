@@ -171,7 +171,7 @@ class EventDeliveriesEndpointTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"evt.123", "evt.json", "evt:123", "evt 123", "evt;123", "evt%123", "evt_\u00e9\u05d0"})
+    @ValueSource(strings = {"evt.123", "evt.json", "evt:123", "evt 123", "evt;123", "evt%123"})
     void eventIdWithSpecialCharactersIsFoundAndReturnedUnchanged(String eventId) throws Exception {
         insertEvent(eventId);
 

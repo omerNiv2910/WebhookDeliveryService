@@ -11,12 +11,15 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -35,6 +38,9 @@ class EntityMappingTests {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private JsonMapper jsonMapper;
+
     @Test
     void subscriberGetsAnIdAndKeepsItsUrlAndEventTypes() {
         Subscriber subscriber = new Subscriber(SUBSCRIBER_URL, Set.of("order.created", "order.paid"));
@@ -49,7 +55,7 @@ class EntityMappingTests {
 
     @Test
     void eventKeepsTheCallersIdAndTypeAndIsTimestampedByTheDatabase() {
-        entityManager.persist(new Event(EVENT_ID, "order.created", "{}"));
+        entityManager.persist(new Event(EVENT_ID, "order.created", json("{}")));
         flushAndClear();
 
         Event loaded = entityManager.find(Event.class, EVENT_ID);
@@ -59,26 +65,35 @@ class EntityMappingTests {
         assertThat(loaded.getCreatedAt()).isEqualTo(queryInstant("SELECT now()"));
     }
 
-    @Test
-    void payloadIsPreservedCharacterForCharacter() {
-        // Parsing and rewriting this JSON would change the whitespace, key order, duplicate key, number or escapes.
-        String payload = " {\"z\" :1.00,\r\n\t\"a\":  \"\\u00e9 \u00e9 \\/\", \"z\":[ ]}\n ";
-        entityManager.persist(new Event(EVENT_ID, "order.created", payload));
+    // jsonb would refuse the NUL and 1E+200000, and reorder the first object. A double would round the numbers.
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"b\":1.00,\"a\":1E+400}",
+            "{\"text\":\"before\\u0000after\"}",
+            "1E+200000",
+            "12345678901234.56789012345",
+            "{\"outer\":{\"inner\":[1,{}]}}",
+            "[1,\"two\",null]",
+            "\"text\"",
+            "true",
+            "null"})
+    void anyJsonPayloadIsStoredAndReadBackUnchanged(String payload) {
+        entityManager.persist(new Event(EVENT_ID, "order.created", json(payload)));
         flushAndClear();
 
-        assertThat(entityManager.find(Event.class, EVENT_ID).getPayload()).isEqualTo(payload);
-        assertThat(jdbc.sql("SELECT payload FROM events WHERE id = ?").param(EVENT_ID).query(String.class).single())
-                .isEqualTo(payload);
+        // The cast to text shows a JSON null as "null"; an SQL NULL would stay null.
+        assertThat(jdbc.sql("SELECT payload::text FROM events").query(String.class).single()).isEqualTo(payload);
+        assertThat(entityManager.find(Event.class, EVENT_ID).getPayload()).isEqualTo(json(payload));
     }
 
     @Test
     void secondEventWithTheSameIdIsRejected() {
-        entityManager.persist(new Event(EVENT_ID, "order.created", "{}"));
+        entityManager.persist(new Event(EVENT_ID, "order.created", json("{}")));
         flushAndClear();
 
         assertThatExceptionOfType(PersistenceException.class)
                 .isThrownBy(() -> {
-                    entityManager.persist(new Event(EVENT_ID, "order.paid", "{\"other\":true}"));
+                    entityManager.persist(new Event(EVENT_ID, "order.paid", json("{\"other\":true}")));
                     entityManager.flush();
                 })
                 .withStackTraceContaining("constraint \"events_pkey\"");
@@ -128,7 +143,7 @@ class EntityMappingTests {
 
     /** Persists an event and a subscriber, and returns a delivery between them that is not persisted yet. */
     private Delivery newDelivery() {
-        Event event = new Event(EVENT_ID, "order.created", "{}");
+        Event event = new Event(EVENT_ID, "order.created", json("{}"));
         Subscriber subscriber = new Subscriber(SUBSCRIBER_URL, Set.of("order.created"));
         entityManager.persist(event);
         entityManager.persist(subscriber);
@@ -139,6 +154,10 @@ class EntityMappingTests {
     private void flushAndClear() {
         entityManager.flush();
         entityManager.clear();
+    }
+
+    private JsonNode json(String text) {
+        return jsonMapper.readTree(text);
     }
 
     private Instant queryInstant(String sql) {
