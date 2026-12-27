@@ -34,7 +34,7 @@ public class Event {
     @Column(nullable = false)
     private JsonNode payload;
 
-    /** Filled by the column default, so it is null until the event is inserted. Not part of the API. */
+    /** Filled by the column default; null unless the event was persisted or loaded through JPA. Not part of the API. */
     @JsonIgnore
     @Generated
     @Column(nullable = false, insertable = false, updatable = false)

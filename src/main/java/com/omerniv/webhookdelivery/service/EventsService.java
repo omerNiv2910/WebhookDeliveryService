@@ -7,8 +7,8 @@ import com.omerniv.webhookdelivery.entities.Event;
 import com.omerniv.webhookdelivery.exceptions.EventNotAcceptedException;
 import com.omerniv.webhookdelivery.exceptions.EventNotFoundException;
 import com.omerniv.webhookdelivery.exceptions.InvalidRequestException;
-import com.omerniv.webhookdelivery.kafka.KafkaConfig;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletionException;
 import org.springframework.kafka.KafkaException;
@@ -19,6 +19,12 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class EventsService {
+
+    public static final String EVENTS_TOPIC = "events";
+
+    /** How long a GET waits for an accepted event that the listener has not saved yet. */
+    private static final Duration MAX_SAVE_WAIT = Duration.ofSeconds(2);
+    private static final Duration SAVE_CHECK_INTERVAL = Duration.ofMillis(100);
 
     private static final int MAX_ID_LENGTH = 255;
 
@@ -41,24 +47,51 @@ public class EventsService {
         String message = toMessage(event);
         try {
             // With the id as key, copies of one event share a partition and are processed in order.
-            kafkaTemplate.send(KafkaConfig.EVENTS_TOPIC, event.getId(), message).join();
+            kafkaTemplate.send(EVENTS_TOPIC, event.getId(), message).join();
         } catch (KafkaException | CompletionException e) {
             throw new EventNotAcceptedException(
                     "the event was not confirmed as stored, send it again with the same id", e);
         }
     }
 
-    @Transactional(readOnly = true)
-    public List<DeliveryEntry> findDeliveries(String eventId) {
-        if (!eventsDao.exists(eventId)) {
-            throw new EventNotFoundException("no event with id " + eventId);
+    /** Saves an accepted event and its deliveries together. Does nothing if the id is already saved. */
+    @Transactional
+    public void saveEventAndDeliveries(Event event) {
+        validate(event);
+        if (eventsDao.insertIfAbsent(event)) {
+            eventsDao.insertDeliveries(event);
         }
+    }
+
+    // Not transactional: waiting must not hold a database connection.
+    public List<DeliveryEntry> findDeliveries(String eventId) {
+        waitUntilSaved(eventId);
         return eventsDao.findDeliveries(eventId).stream()
                 .map(EventsService::toEntry)
                 .toList();
     }
 
+    /** A 202 means the event is in Kafka, so a GET right after it can arrive before the event is saved. */
+    private void waitUntilSaved(String eventId) {
+        long start = System.nanoTime();
+        while (!eventsDao.exists(eventId)) {
+            if (System.nanoTime() - start > MAX_SAVE_WAIT.toNanos()) {
+                throw new EventNotFoundException("no event with id " + eventId);
+            }
+            try {
+                Thread.sleep(SAVE_CHECK_INTERVAL);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("interrupted while waiting for event " + eventId, e);
+            }
+        }
+    }
+
     private static void validate(Event event) {
+        // The JSON value null is readable, but is not an event.
+        if (event == null) {
+            throw new InvalidRequestException("event is required");
+        }
         String id = event.getId();
         if (id == null || id.isBlank()) {
             throw new InvalidRequestException("id is required");
@@ -89,7 +122,10 @@ public class EventsService {
         return id.matches("\\p{Print}+") && id.equals(id.strip());
     }
 
-    /** Also rejects an event that is too large, because its size is known only once it is converted. */
+    /**
+     * Converts the event to JSON here rather than in a Kafka serializer, so that an event that is too large
+     * is rejected before sending, and the application's mapper keeps payload numbers exact.
+     */
     private String toMessage(Event event) {
         String message = jsonMapper.writeValueAsString(event);
         if (message.getBytes(StandardCharsets.UTF_8).length > MAX_EVENT_BYTES) {
