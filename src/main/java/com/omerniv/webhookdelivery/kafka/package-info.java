@@ -1,2 +1,2 @@
-/** Kafka setup. An accepted event waits in Kafka until it is processed. */
+/** Kafka setup, and the listener that saves accepted events. An event waits in Kafka until it is saved. */
 package com.omerniv.webhookdelivery.kafka;
