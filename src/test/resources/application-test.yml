@@ -1,3 +1,6 @@
+delivery:
+  enabled: false # most tests expect saved deliveries to stay as they are
+
 spring:
   datasource:
     url: jdbc:postgresql://127.0.0.1:5433/webhook

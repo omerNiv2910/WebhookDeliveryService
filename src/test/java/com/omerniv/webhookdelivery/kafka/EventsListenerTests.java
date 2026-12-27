@@ -216,7 +216,12 @@ class EventsListenerTests {
 
     @Test
     void healthIsOkOnceTheListenerIsReady() {
-        await().atMost(TIMEOUT).untilAsserted(() -> assertThat(mvc.get().uri("/health")).hasStatus(HttpStatus.OK));
+        await().atMost(TIMEOUT).untilAsserted(() -> assertThat(mvc.get().uri("/health"))
+                .hasStatus(HttpStatus.OK)
+                .hasContentType(MediaType.APPLICATION_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        { "status": "ok" }
+                        """));
     }
 
     private static String event(String id, String type, String payload) {
