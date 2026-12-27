@@ -24,6 +24,8 @@ class HealthEndpointTests {
 
     @Test
     void healthIsUnavailableWhileTheListenerIsOff() {
-        assertThat(mvc.get().uri("/health")).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(mvc.get().uri("/health"))
+                .hasStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                .hasBodyTextEqualTo("");
     }
 }
