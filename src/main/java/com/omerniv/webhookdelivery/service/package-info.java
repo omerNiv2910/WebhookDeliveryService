@@ -1,2 +1,2 @@
-/** Application operations: validate input, and read or save data, each in one transaction. */
+/** Application operations: validate input, hand events to Kafka, and read or save data. */
 package com.omerniv.webhookdelivery.service;

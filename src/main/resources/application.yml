@@ -3,6 +3,29 @@ spring:
     name: webhook-delivery-service
   jpa:
     open-in-view: false # database access stays inside service transactions
+  jackson:
+    deserialization:
+      use-big-decimal-for-floats: true # keeps payload numbers exact; a double would round them
+  kafka:
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all # a write counts only when every in-sync replica has it
+      properties: # POST /events fails after at most about 8 s without Kafka: max.block.ms + delivery.timeout.ms
+        max.block.ms: 3000 # waiting for the broker, before the write is queued
+        request.timeout.ms: 3000 # one attempt to write
+        delivery.timeout.ms: 5000 # all attempts to write, including retries
+    listener:
+      concurrency: 3 # an event being retried delays only its own thread's 2 partitions
+    consumer:
+      auto-offset-reset: earliest # the default would skip events written before the first consumer joined
+      heartbeat-interval: 2s # at most a third of the session timeout
+      properties:
+        session.timeout.ms: 6000 # after a kill, the restarted app gets its partitions in 6 s, not 45 s
+
+retry:
+  base-delay-ms: ${RETRY_BASE_DELAY_MS:1000}
+  max-attempts: ${MAX_ATTEMPTS:5}
 
 server:
   port: 8080

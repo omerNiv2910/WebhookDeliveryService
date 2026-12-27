@@ -1,13 +1,22 @@
 package com.omerniv.webhookdelivery.entities;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.Generated;
+import tools.jackson.databind.JsonNode;
 
-/** Something that happened, to be delivered to every subscriber of its type. */
+/**
+ * Something that happened, to be delivered to every subscriber of its type.
+ * Also the request body of {@code POST /events} and the message in Kafka.
+ */
 @Entity
 @Table(name = "events")
 public class Event {
@@ -19,11 +28,14 @@ public class Event {
     @Column(nullable = false)
     private String type;
 
-    /** The JSON as text, so that the database does not rewrite it. */
+    /** Any JSON value. The converter sends it as text, which PostgreSQL puts in a json column only with a cast. */
+    @Convert(converter = JsonNodeConverter.class)
+    @ColumnTransformer(write = "cast(? as json)")
     @Column(nullable = false)
-    private String payload;
+    private JsonNode payload;
 
-    /** Filled by the column default, so it is null until the event is inserted. */
+    /** Filled by the column default; null unless the event was persisted or loaded through JPA. Not part of the API. */
+    @JsonIgnore
     @Generated
     @Column(nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
@@ -32,7 +44,11 @@ public class Event {
     protected Event() {
     }
 
-    public Event(String id, String type, String payload) {
+    @JsonCreator
+    public Event(
+            @JsonProperty("id") String id,
+            @JsonProperty("type") String type,
+            @JsonProperty("payload") JsonNode payload) {
         this.id = id;
         this.type = type;
         this.payload = payload;
@@ -46,7 +62,7 @@ public class Event {
         return type;
     }
 
-    public String getPayload() {
+    public JsonNode getPayload() {
         return payload;
     }
 

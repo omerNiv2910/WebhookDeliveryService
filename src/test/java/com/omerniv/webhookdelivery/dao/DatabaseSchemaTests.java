@@ -38,6 +38,18 @@ class DatabaseSchemaTests {
     }
 
     @Test
+    void payloadColumnIsJson() {
+        String type = jdbc.sql("""
+                        SELECT data_type FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'events' AND column_name = 'payload'
+                        """)
+                .query(String.class)
+                .single();
+
+        assertThat(type).isEqualTo("json");
+    }
+
+    @Test
     void newDeliveryIsPendingAndDueImmediately() {
         insertEvent(EVENT_ID);
         insertSubscription(SUBSCRIPTION_ID);

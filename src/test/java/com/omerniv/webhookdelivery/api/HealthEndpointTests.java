@@ -10,6 +10,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.web.context.WebApplicationContext;
 
+/** Without Kafka, so the listener is off. EventsListenerTests covers a running listener. */
 @SpringBootTest
 @ActiveProfiles("test")
 class HealthEndpointTests {
@@ -22,7 +23,7 @@ class HealthEndpointTests {
     }
 
     @Test
-    void healthIsOkOnceTheServiceHasStarted() {
-        assertThat(mvc.get().uri("/health")).hasStatus(HttpStatus.OK);
+    void healthIsUnavailableWhileTheListenerIsOff() {
+        assertThat(mvc.get().uri("/health")).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
     }
 }

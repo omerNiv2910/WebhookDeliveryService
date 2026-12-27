@@ -3,3 +3,8 @@ spring:
     url: jdbc:postgresql://127.0.0.1:5433/webhook
     username: webhook
     password: webhook
+  kafka: # most tests run without it
+    admin:
+      auto-create: false # startup would wait for Kafka
+    listener:
+      auto-startup: false

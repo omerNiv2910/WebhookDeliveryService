@@ -1,13 +1,23 @@
 package com.omerniv.webhookdelivery.api;
 
+import com.omerniv.webhookdelivery.kafka.EventsListener;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class HealthController {
 
-    /** Empty on purpose: the web server starts after the rest of the application, so any answer means ready. */
+    private final EventsListener eventsListener;
+
+    HealthController(EventsListener eventsListener) {
+        this.eventsListener = eventsListener;
+    }
+
     @GetMapping("/health")
-    void health() {
+    ResponseEntity<Void> health() {
+        return ResponseEntity.status(eventsListener.isReady() ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE)
+                .build();
     }
 }
