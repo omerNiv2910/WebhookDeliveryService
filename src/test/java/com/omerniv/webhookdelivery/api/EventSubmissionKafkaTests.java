@@ -4,15 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.omerniv.webhookdelivery.KafkaIntegrationTest;
+import com.omerniv.webhookdelivery.TopicReader;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import org.apache.kafka.clients.consumer.Consumer;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.common.TopicPartition;
-import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,10 +15,8 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.KafkaException;
-import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
-import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.context.WebApplicationContext;
@@ -107,27 +99,8 @@ class EventSubmissionKafkaTests {
         return mvc.post().uri("/events").contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }
 
-    /** Reads the topic up to its current end. That is enough, because POST answers only after the write. */
+    /** Reading to the current end is enough, because POST answers only after the write. */
     private List<String> messagesWithKey(String key) {
-        Map<String, Object> properties = KafkaTestUtils.consumerProps(broker, "event-submission-tests", false);
-        var factory = new DefaultKafkaConsumerFactory<>(properties, new StringDeserializer(), new StringDeserializer());
-        try (Consumer<String, String> consumer = factory.createConsumer()) {
-            List<TopicPartition> partitions = consumer.partitionsFor("events").stream()
-                    .map(partition -> new TopicPartition(partition.topic(), partition.partition()))
-                    .toList();
-            consumer.assign(partitions);
-            consumer.seekToBeginning(partitions);
-            Map<TopicPartition, Long> ends = consumer.endOffsets(partitions);
-
-            List<String> messages = new ArrayList<>();
-            while (ends.entrySet().stream().anyMatch(end -> consumer.position(end.getKey()) < end.getValue())) {
-                for (ConsumerRecord<String, String> message : consumer.poll(Duration.ofMillis(100))) {
-                    if (key.equals(message.key())) {
-                        messages.add(message.value());
-                    }
-                }
-            }
-            return messages;
-        }
+        return TopicReader.messagesWithKey(broker, "events", key);
     }
 }

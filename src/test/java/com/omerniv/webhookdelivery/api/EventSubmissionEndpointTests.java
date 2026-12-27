@@ -14,16 +14,20 @@ import java.util.concurrent.CompletableFuture;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockReset;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -32,11 +36,13 @@ import org.springframework.web.context.WebApplicationContext;
 /** What POST /events accepts and refuses. Kafka is mocked here; {@link EventSubmissionKafkaTests} uses a real one. */
 @SpringBootTest
 @ActiveProfiles("test")
+@ExtendWith(OutputCaptureExtension.class)
 class EventSubmissionEndpointTests {
 
     private final MockMvcTester mvc;
 
-    @MockitoBean
+    // Reset before each test, because the error handler already calls the mock at startup.
+    @MockitoBean(reset = MockReset.BEFORE)
     private KafkaTemplate<String, String> kafkaTemplate;
 
     @Autowired
@@ -132,6 +138,15 @@ class EventSubmissionEndpointTests {
             """)
     void unreadableBodyIsRejectedAndNotPublished(String description, String body) {
         assertRejectedAndNotPublished(body);
+    }
+
+    @Test
+    void malformedJsonIsNotQuotedInTheLog(CapturedOutput output) {
+        assertThat(post("{ \"id\": \"evt_123\", \"payload\": private-payload }"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+
+        assertThat(output).doesNotContain("private-payload");
     }
 
     @Test
