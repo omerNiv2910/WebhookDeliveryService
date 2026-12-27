@@ -17,4 +17,8 @@ public enum DeliveryStatus {
     DeliveryStatus(String value) {
         this.value = value;
     }
+
+    public String getValue() {
+        return value;
+    }
 }

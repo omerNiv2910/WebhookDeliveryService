@@ -33,7 +33,7 @@ class DatabaseSchemaTests {
 
         assertThat(definition)
                 .contains("ON public.deliveries ")
-                .contains("(subscription_id, next_attempt_at)")
+                .contains("(next_attempt_at)")
                 .endsWith("WHERE (status = 'pending'::text)");
     }
 

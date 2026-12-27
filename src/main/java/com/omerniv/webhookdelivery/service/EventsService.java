@@ -1,5 +1,6 @@
 package com.omerniv.webhookdelivery.service;
 
+import com.omerniv.webhookdelivery.dao.DeliveriesDao;
 import com.omerniv.webhookdelivery.dao.EventsDao;
 import com.omerniv.webhookdelivery.entities.Delivery;
 import com.omerniv.webhookdelivery.entities.DeliveryEntry;
@@ -32,11 +33,17 @@ public class EventsService {
     private static final int MAX_EVENT_BYTES = 1_000_000;
 
     private final EventsDao eventsDao;
+    private final DeliveriesDao deliveriesDao;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final JsonMapper jsonMapper;
 
-    public EventsService(EventsDao eventsDao, KafkaTemplate<String, String> kafkaTemplate, JsonMapper jsonMapper) {
+    public EventsService(
+            EventsDao eventsDao,
+            DeliveriesDao deliveriesDao,
+            KafkaTemplate<String, String> kafkaTemplate,
+            JsonMapper jsonMapper) {
         this.eventsDao = eventsDao;
+        this.deliveriesDao = deliveriesDao;
         this.kafkaTemplate = kafkaTemplate;
         this.jsonMapper = jsonMapper;
     }
@@ -54,12 +61,16 @@ public class EventsService {
         }
     }
 
-    /** Saves an accepted event and its deliveries together. Does nothing if the id is already saved. */
+    /**
+     * Saves an accepted event and its deliveries together, and wakes the workers.
+     * Does nothing if the id is already saved.
+     */
     @Transactional
     public void saveEventAndDeliveries(Event event) {
         validate(event);
         if (eventsDao.insertIfAbsent(event)) {
             eventsDao.insertDeliveries(event);
+            deliveriesDao.notifyWorkers();
         }
     }
 
