@@ -1,7 +1,7 @@
 package com.omerniv.webhookdelivery.api;
 
-import com.omerniv.webhookdelivery.entities.HealthResponse;
 import com.omerniv.webhookdelivery.kafka.EventsListener;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,10 +17,10 @@ class HealthController {
     }
 
     @GetMapping("/health")
-    ResponseEntity<HealthResponse> health() {
+    ResponseEntity<Map<String, String>> health() {
         if (!eventsListener.isReady()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }
-        return ResponseEntity.ok(new HealthResponse("ok"));
+        return ResponseEntity.ok(Map.of("status", "ok"));
     }
 }
