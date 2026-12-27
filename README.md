@@ -46,3 +46,70 @@ docker compose --profile tests down
 ```
 
 This also stops the service if it is running; the service's data is kept. A plain `docker compose down` does not stop the test database, and may print "Resource is still in use", which is harmless.
+
+## System design
+
+![System design diagram of the webhook delivery service](docs/system-design.png)
+
+### How events flow
+
+1. `POST /events` writes the event to the Kafka topic `events`. The event is accepted (202) only once Kafka confirms the write. Otherwise the caller gets a 503 and can safely resend it with the same id.
+2. `EventsListener` reads the event and saves it in PostgreSQL with one `pending` delivery for each subscriber registered for its type, in one transaction. An id that is already saved is ignored.
+3. `DeliveryWorker` claims all due deliveries and sends each on its own virtual thread, so a slow subscriber does not hold up the others.
+4. `WebhookSender` makes one attempt, `RetryPolicy` decides what the result means, and `DeliveryWorker` saves the outcome in PostgreSQL.
+
+A message that is not a valid event goes straight to the dead-letter topic `events-dlt`, which nothing reads automatically. After any other error, saving is tried up to `MAX_ATTEMPTS` times in total before the event goes there too. The exception is a failed database connection: the event then stays in `events` and the listener keeps trying.
+
+### Where state lives
+
+- **Kafka:** accepted events, the listener's position in the topic, and dead letters topic (queue). The position moves past an event only once it is saved or in `events-dlt`.
+- **PostgreSQL:** subscriptions, events and deliveries, with each delivery's status, attempts, last error and next attempt time.
+
+If the service is killed before saving an event, it reads the event again after a restart. Claiming a delivery moves its next attempt time ahead by `DELIVERY_TIMEOUT_MS` plus 5 seconds (10 seconds by default). If the service is killed during an attempt, the claim expires and the delivery is sent again. A subscriber can therefore receive an event twice, and the interrupted attempt is not counted.
+
+### How retries are scheduled
+
+- **2xx:** delivered.
+- **5xx, 429, timeout or connection error:** retried. An attempt times out after `DELIVERY_TIMEOUT_MS` (default 5000).
+- **Anything else**, including redirects: failed, with no retry.
+
+The first retry waits `RETRY_BASE_DELAY_MS` (default 1000), and the wait doubles each time: 1, 2, 4, then 8 seconds. A 429 with `Retry-After` in seconds waits that long instead. After `MAX_ATTEMPTS` (default 5, including the first), the delivery is marked `failed`.
+
+The next attempt time is stored in `deliveries.next_attempt_at`, so retries survive a restart. The worker sleeps until the earliest one, for at most 5 seconds. A PostgreSQL notification wakes it sooner when a new event or an outcome is saved.
+
+## Trade-offs
+
+- **Kafka in front of PostgreSQL.** Accepting an event does not touch the database, so events are still accepted while it is down. The cost is one more system to run, and an accepted event is not visible in PostgreSQL at once, so `GET /events/{id}/deliveries` waits up to about 2 seconds for it, then returns 404.
+- **PostgreSQL as the delivery queue.** Status and retry time are in one row and updated together, and any delay is possible, which `Retry-After` needs. The cost is several database statements for every attempt.
+- **Claims that expire.** No lock or transaction stays open during an HTTP call, and a crash needs no special recovery. The cost is a wait before interrupted deliveries continue, and possible duplicates.
+- **No limit on parallel requests.** Slow subscribers do not use up a shared pool of senders. The cost is that a large backlog is loaded into memory and sent all at once, which can overload the service or a subscriber.
+- **Exact backoff, without jitter.** Retry times are predictable, but deliveries that fail together are retried together.
+
+With more time, I would:
+
+1. Add a way to resend events from `events-dlt` and deliveries marked `failed`.
+2. Limit parallel requests per subscriber, claim in batches and add small jitter.
+3. Test two instances running together, and really kill the service during a delivery; the current test only simulates the crash.
+4. Delete finished events and their deliveries after a set time. An id sent again after that would count as new.
+
+## Known limitations
+
+- The wait after attempt *n* is `RETRY_BASE_DELAY_MS × 2^(n−1)`, so all the waits together add up to `RETRY_BASE_DELAY_MS × (2^(MAX_ATTEMPTS−1) − 1)`. A subscriber that is down for longer than its retries last misses the event, because `failed` is final.
+- An event in `events-dlt` was accepted but is not delivered, and its status request returns 404. To be delivered, it must be restreamed manually to the regular `events` topic.
+- Crashes can lead to more than `MAX_ATTEMPTS` requests, because interrupted attempts are not counted.
+- Subscribers are matched when the event is saved, so one that registers just after the 202 may also receive it.
+- Events may reach a subscriber out of order.
+- Events and deliveries are never deleted, so the database keeps growing.
+
+## Where I used AI tools
+
+I used [Claude Code](https://claude.com/claude-code) for planning, code, tests, debugging and reviews.
+
+It is set up as a team of agents, defined in [`.claude/agents`](.claude/agents):
+
+- **`orchestrator`:** the only one I talk to. It delegates the work and presents each feature's plan for my approval before any code is written.
+- **`planner`:** designs each feature.
+- **`implementer`:** writes the production code.
+- **`tester`:** writes and runs the tests.
+- **`debugger`:** finds the cause of failures and fixes them.
+- **`standards`:** reviews plans and code for readability and consistency.
