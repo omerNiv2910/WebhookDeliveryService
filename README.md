@@ -2,7 +2,7 @@
 
 ## How to run
 
-You need [Git](https://git-scm.com/downloads) and [Docker](https://docs.docker.com/get-docker/) with Compose. The commands in this section are the same in PowerShell on Windows and in Bash.
+You need [Git](https://git-scm.com/downloads) and [Docker](https://docs.docker.com/get-docker/) with Compose. The commands in this section are the same in PowerShell on Windows and in Bash, except where noted.
 
 Clone the repository:
 
@@ -17,9 +17,17 @@ Then start everything. Run this and all later commands from that folder:
 docker compose up --build
 ```
 
-The service listens on http://localhost:8080, and `GET /health` returns 200 once it is ready. A mock subscriber, the [receiver](flaky-receiver/README.md), listens on http://localhost:9000. From inside the service its address is `http://receiver:9000`, so use that in subscription URLs.
+This terminal now shows the logs, so leave it open. To check that the service is ready, open a second terminal and run this in PowerShell:
 
-To stop it, press Ctrl+C, then run:
+```
+curl.exe http://localhost:8080/health
+```
+
+In Bash, use `curl` instead of `curl.exe`. Once the service is ready, the answer is `{"status":"ok"}`.
+
+The service listens on http://localhost:8080. A mock subscriber, the [receiver](flaky-receiver/README.md), listens on http://localhost:9000. From inside the service its address is `http://receiver:9000`, so use that in subscription URLs.
+
+To stop everything, press Ctrl+C in the first terminal, then run:
 
 ```
 docker compose down
@@ -37,28 +45,40 @@ Data is kept between runs. To delete it as well, run `docker compose down -v`.
 
 ## Running the tests
 
-This needs only Docker:
+This way needs only Docker:
 
-```
-docker compose run --rm --build tests
-```
+1. Open a new terminal (PowerShell on Windows, or Bash).
+2. Go to the project folder, the one that contains `docker-compose.yml`. Replace the path with where you cloned the repository:
 
-With JDK 21 on your machine, you can also run the tests directly:
+   ```
+   cd "path/to/WebhookDeliveryService"
+   ```
+
+   If a later command says "no configuration file provided: not found", the terminal is in the wrong folder.
+3. Run the tests:
+
+   ```
+   docker compose run --rm --build tests
+   ```
+
+   This builds the test image, starts the test database and runs the tests. The first run can take a few minutes.
+4. Check the result near the end of the output. `BUILD SUCCESS` means that all tests passed; `BUILD FAILURE` means that something failed.
+5. Stop the test database, which keeps running after the tests:
+
+   ```
+   docker compose --profile tests down
+   ```
+
+   This also stops the service if it is running; the service's data is kept. A plain `docker compose down` does not stop the test database, and may print "Resource is still in use", which is harmless.
+
+With JDK 21 on your machine, you can also run the tests directly, from the same folder:
 
 ```
 docker compose up -d --wait postgres-test
 ./mvnw test
 ```
 
-On Windows, use `.\mvnw.cmd test`.
-
-Both ways leave the test database running. To stop it, run:
-
-```
-docker compose --profile tests down
-```
-
-This also stops the service if it is running; the service's data is kept. A plain `docker compose down` does not stop the test database, and may print "Resource is still in use", which is harmless.
+On Windows, use `.\mvnw.cmd test`. This also leaves the test database running, so stop it as in step 5.
 
 ## System design
 
