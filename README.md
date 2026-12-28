@@ -2,7 +2,9 @@
 
 ## How to run
 
-You need [Git](https://git-scm.com/downloads) and [Docker](https://docs.docker.com/get-docker/) with Compose. Clone the repository:
+You need [Git](https://git-scm.com/downloads) and [Docker](https://docs.docker.com/get-docker/) with Compose. The commands in this section are the same in PowerShell on Windows and in Bash.
+
+Clone the repository:
 
 ```
 git clone https://github.com/omerNiv2910/WebhookDeliveryService.git
