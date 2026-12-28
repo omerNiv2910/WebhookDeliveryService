@@ -8,6 +8,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -39,13 +40,16 @@ class WebhookSender {
 
     /** A timeout or connection error is returned as a result, not thrown. */
     AttemptResult send(ClaimedDelivery delivery) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(delivery.url()))
+        byte[] payload = delivery.payload().getBytes(StandardCharsets.UTF_8);
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(delivery.url()))
                 .header("Content-Type", "application/json")
                 .header("X-Event-Id", delivery.eventId())
-                .POST(BodyPublishers.ofString(delivery.payload()))
-                .build();
+                .POST(BodyPublishers.ofByteArray(payload));
+        if (delivery.secret() != null) {
+            request.header("X-Webhook-Signature", PayloadSigner.sign(delivery.secret(), delivery.eventId(), payload));
+        }
         CompletableFuture<HttpResponse<Void>> responseFuture =
-                httpClient.sendAsync(request, BodyHandlers.discarding());
+                httpClient.sendAsync(request.build(), BodyHandlers.discarding());
         try {
             // HttpRequest.timeout() would not cover a slow DNS lookup or a response body that never ends.
             HttpResponse<Void> response = responseFuture.get(timeoutMs, TimeUnit.MILLISECONDS);

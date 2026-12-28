@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class SubscriberService {
 
     private static final int MAX_PORT = 65535;
+    private static final int MIN_SECRET_LENGTH = 16;
+    private static final int MAX_SECRET_LENGTH = 255;
 
     private final SubscriberDao subscriberDao;
 
@@ -45,6 +47,12 @@ public class SubscriberService {
         if (eventTypes.stream().anyMatch(eventType -> eventType == null || eventType.isBlank())) {
             throw new InvalidRequestException("event_types must not contain null or blank values");
         }
+        String secret = subscriber.getSecret();
+        // The message leaves the secret out.
+        if (secret != null && !isUsableSecret(secret)) {
+            throw new InvalidRequestException("secret must be " + MIN_SECRET_LENGTH + " to " + MAX_SECRET_LENGTH
+                    + " visible ASCII characters without spaces");
+        }
     }
 
     /** Java's HTTP client refuses any other URL, so its deliveries could never be sent. */
@@ -57,5 +65,11 @@ public class SubscriberService {
         } catch (URISyntaxException e) {
             return false;
         }
+    }
+
+    private static boolean isUsableSecret(String secret) {
+        return secret.length() >= MIN_SECRET_LENGTH
+                && secret.length() <= MAX_SECRET_LENGTH
+                && secret.matches("\\p{Graph}+");
     }
 }

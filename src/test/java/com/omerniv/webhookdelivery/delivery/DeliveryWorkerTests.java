@@ -1,6 +1,7 @@
 package com.omerniv.webhookdelivery.delivery;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -48,7 +49,17 @@ class DeliveryWorkerTests {
     /** Below the worker's 5 s maximum wait, so that a missing wake-up fails the test. */
     private static final Duration TIMEOUT = Duration.ofSeconds(3);
 
-    private record Request(String path, String eventId, String body, long receivedAtNanos) {
+    private static final String SECRET = "test-secret-0123456789";
+    private static final String OTHER_SECRET = "other-secret-0123456789";
+
+    // For event id evt_1 and payload {}. Computed with OpenSSL, so that a wrong formula cannot confirm itself.
+    private static final String SIGNATURE =
+            "sha256=df70a779fd8ba732082b21f17c56586e641e2561f5d2436c3fdd1c0cb36a1ae8";
+    private static final String OTHER_SIGNATURE =
+            "sha256=fabd1182dcf06781bd914a013f4f4f779466401bd3ebfa79d62695e2d24b27cb";
+
+    /** {@code signature} is null if the request had no signature header. */
+    private record Request(String path, String eventId, String signature, String body, long receivedAtNanos) {
     }
 
     private final EventsService eventsService;
@@ -119,6 +130,31 @@ class DeliveryWorkerTests {
         assertThat(attempts).hasSize(3);
         assertThat(waitBefore(attempts, 1)).isGreaterThanOrEqualTo(Duration.ofMillis(100));
         assertThat(waitBefore(attempts, 2)).isGreaterThanOrEqualTo(Duration.ofMillis(200));
+    }
+
+    @Test
+    void retriedDeliveryHasTheSameSignatureOnEveryAttempt() {
+        subscribe("/fail-once", "/fail-once", SECRET);
+
+        save("evt_1", "/fail-once", "{}");
+
+        awaitAsserted(() -> assertThat(deliveryOf("evt_1")).isEqualTo("delivered 2 HTTP 503"));
+        assertThat(requests).extracting(Request::signature).containsExactly(SIGNATURE, SIGNATURE);
+    }
+
+    @Test
+    void eachSubscribersDeliveryIsSignedWithItsOwnSecretOrNotAtAll() {
+        subscribe("/first", "shared", SECRET);
+        subscribe("/second", "shared", OTHER_SECRET);
+        subscribe("/unsigned", "shared", null);
+
+        save("evt_1", "shared", "{}");
+
+        awaitAsserted(() -> assertThat(count("status = 'delivered' AND attempts = 1")).isEqualTo(3));
+        assertThat(requests).extracting(Request::path, Request::signature).containsExactlyInAnyOrder(
+                tuple("/first", SIGNATURE),
+                tuple("/second", OTHER_SIGNATURE),
+                tuple("/unsigned", null));
     }
 
     /** Claiming takes longer than the retry delay here, so the retry becomes due while the worker is claiming. */
@@ -206,7 +242,7 @@ class DeliveryWorkerTests {
                 INSERT INTO deliveries (event_id, subscription_id, next_attempt_at)
                 VALUES ('evt_1', ?, now() + interval '1 hour')
                 """).param(subscriptionId).update();
-        var claimed = new ClaimedDelivery("evt_1", subscriptionId, "unused", 0, "{}");
+        var claimed = new ClaimedDelivery("evt_1", subscriptionId, "unused", 0, "{}", null);
         var retry = new DeliveryOutcome(DeliveryStatus.PENDING, "HTTP 503", 3_600_000);
 
         deliveriesService.saveOutcome(claimed, retry);
@@ -222,7 +258,12 @@ class DeliveryWorkerTests {
     private void respond(HttpExchange exchange) throws IOException {
         String path = exchange.getRequestURI().getPath();
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-        requests.add(new Request(path, exchange.getRequestHeaders().getFirst("X-Event-Id"), body, System.nanoTime()));
+        requests.add(new Request(
+                path,
+                exchange.getRequestHeaders().getFirst("X-Event-Id"),
+                exchange.getRequestHeaders().getFirst("X-Webhook-Signature"),
+                body,
+                System.nanoTime()));
         if (path.equals("/slow")) {
             try {
                 heldResponses.await();
@@ -246,11 +287,15 @@ class DeliveryWorkerTests {
 
     /** The path is also the event type, so each subscriber gets only its own events. */
     private UUID subscribe(String path) {
+        return subscribe(path, path, null);
+    }
+
+    private UUID subscribe(String path, String eventType, String secret) {
         UUID id = UUID.randomUUID();
         String url = "http://127.0.0.1:" + receiver.getAddress().getPort() + path;
-        jdbc.sql("INSERT INTO subscriptions (id, url) VALUES (?, ?)").params(id, url).update();
+        jdbc.sql("INSERT INTO subscriptions (id, url, secret) VALUES (?, ?, ?)").params(id, url, secret).update();
         jdbc.sql("INSERT INTO subscription_event_types (event_type, subscription_id) VALUES (?, ?)")
-                .params(path, id)
+                .params(eventType, id)
                 .update();
         return id;
     }

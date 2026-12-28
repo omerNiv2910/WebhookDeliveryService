@@ -39,7 +39,7 @@ public class DeliveriesDao {
                         FROM due, events e, subscriptions s
                         WHERE d.event_id = due.event_id AND d.subscription_id = due.subscription_id
                           AND e.id = d.event_id AND s.id = d.subscription_id
-                        RETURNING d.event_id, d.subscription_id, s.url, d.attempts, e.payload::text AS payload
+                        RETURNING d.event_id, d.subscription_id, s.url, d.attempts, e.payload::text AS payload, s.secret
                         """)
                 .param("claimDurationMs", claimDurationMs)
                 .query(ClaimedDelivery.class)

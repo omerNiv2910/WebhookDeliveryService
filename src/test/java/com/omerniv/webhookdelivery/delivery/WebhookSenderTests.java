@@ -55,6 +55,31 @@ class WebhookSenderTests {
                 .endsWith("\r\n\r\n" + PAYLOAD);
     }
 
+    /** The signature was computed with OpenSSL, so that a wrong formula cannot confirm itself. */
+    @Test
+    void deliveryWithASecretIsSignedAndOtherwiseUnchanged() throws Exception {
+        answerOnce("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+
+        assertThat(send("test-secret-0123456789")).isEqualTo(new AttemptResult(200, null, "HTTP 200"));
+
+        assertThat(receivedRequest.get(3, TimeUnit.SECONDS))
+                .startsWith("POST /hook?x=1 HTTP/1.1\r\n")
+                .contains("\r\nContent-Type: application/json\r\n")
+                .contains("\r\nX-Event-Id: evt_1\r\n")
+                .containsOnlyOnce("\r\nX-Webhook-Signature: "
+                        + "sha256=9d242447216131eaae7be810b7f125611c65e61250e2a95db9f6078ec80469ce\r\n")
+                .endsWith("\r\n\r\n" + PAYLOAD);
+    }
+
+    @Test
+    void deliveryWithoutASecretHasNoSignatureHeader() throws Exception {
+        answerOnce("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+
+        assertThat(send(null)).isEqualTo(new AttemptResult(200, null, "HTTP 200"));
+
+        assertThat(receivedRequest.get(3, TimeUnit.SECONDS)).doesNotContainIgnoringCase("X-Webhook-Signature");
+    }
+
     /** Java's default would keep the idle connection open for 30 s. */
     @Test
     void idleConnectionIsClosed() throws Exception {
@@ -88,8 +113,12 @@ class WebhookSenderTests {
     }
 
     private AttemptResult send() {
+        return send(null);
+    }
+
+    private AttemptResult send(String secret) {
         String url = "http://127.0.0.1:" + server.getLocalPort() + "/hook?x=1";
-        return sender.send(new ClaimedDelivery("evt_1", UUID.randomUUID(), url, 0, PAYLOAD));
+        return sender.send(new ClaimedDelivery("evt_1", UUID.randomUUID(), url, 0, PAYLOAD, secret));
     }
 
     /** Answers one request, then waits for the client to close the connection. */

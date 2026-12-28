@@ -20,6 +20,30 @@ docker compose down
 
 Data is kept between runs. To delete it as well, run `docker compose down -v`.
 
+## Verifying deliveries
+
+To have deliveries signed, add a `secret` when registering: 16 to 255 visible ASCII characters without spaces.
+
+```json
+{ "url": "http://receiver:9000/hook/a", "event_types": ["order.created"], "secret": "test-secret-0123456789" }
+```
+
+Every delivery to that subscription then has the header `X-Webhook-Signature: sha256=<64 lowercase hex characters>`. Without a `secret`, deliveries are not signed. Use a different random secret for each subscription, for example from `openssl rand -hex 32`.
+
+To verify a delivery:
+
+1. Reject it if the header is missing.
+2. Join the `X-Event-Id` value, one newline (byte `0x0A`) and the raw request body. Do not parse the body and write it again, because that can change its bytes.
+3. Compute the HMAC-SHA256 of the result. The key is the secret's text as it is, not decoded from hex or base64.
+4. Compare `sha256=` and the result in lowercase hex with the header, in constant time. Reject the delivery if they differ.
+5. Ignore event ids you have already processed. An event can arrive more than once, and an old request stays valid because the signature has no timestamp.
+
+To check your code: the secret above, event id `evt_123` and body `{"any":"json"}` give `sha256=7a7b0575008bf6dd648d3cf9394597d404ca5739e8d5a164533d5f99abed8b76`.
+
+A `4xx` answer other than `429` marks the delivery as failed for good, so check your secret before rejecting real deliveries.
+
+The assignment does not say how to sign, so the header, the signed content and the length limits are our choices.
+
 ## Running the tests
 
 This needs only Docker:
@@ -100,6 +124,10 @@ With more time, I would:
 - Subscribers are matched when the event is saved, so one that registers just after the 202 may also receive it.
 - Events may reach a subscriber out of order.
 - Events and deliveries are never deleted, so the database keeps growing.
+- Signing is optional and unknown fields are ignored, so a misspelt `secret` is accepted and nothing is signed. Check that the first delivery has the `X-Webhook-Signature` header.
+- A secret cannot be changed or added later: registering again creates a second subscription, and the first keeps delivering.
+- Secrets are stored unencrypted, and `POST /subscriptions` receives them over plain HTTP.
+- Older versions of the service ignore `secret` and send unsigned deliveries, so stop them before registering secrets.
 
 ## Where I used AI tools
 

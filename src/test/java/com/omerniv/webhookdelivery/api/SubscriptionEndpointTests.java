@@ -1,17 +1,22 @@
 package com.omerniv.webhookdelivery.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
@@ -150,6 +155,65 @@ class SubscriptionEndpointTests {
             """)
     void unreadableBodyIsRejectedAndNotStored(String description, String body) {
         assertRejectedAndNotStored(body);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    void validSecretIsStoredUnchangedAndNotReturned(String description, String secret) {
+        MvcTestResult result = post(bodyWithSecret(secret));
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        assertThat(result).bodyJson().extractingPath("$").asMap().containsOnlyKeys("id");
+        assertThat(jdbc.sql("SELECT secret FROM subscriptions").query(String.class).single()).isEqualTo(secret);
+    }
+
+    static Stream<Arguments> validSecretIsStoredUnchangedAndNotReturned() {
+        return Stream.of(
+                arguments("typical", "test-secret-0123456789"),
+                arguments("shortest, first and last visible character", "!~".repeat(8)),
+                arguments("longest", "x".repeat(255)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "{ \"url\": \"http://receiver:9000/a\", \"event_types\": [\"order.created\"] }",
+            "{ \"url\": \"http://receiver:9000/a\", \"event_types\": [\"order.created\"], \"secret\": null }"})
+    void missingOrNullSecretIsStoredAsNull(String body) throws Exception {
+        register(body);
+
+        assertThat(jdbc.sql("SELECT count(*) FROM subscriptions WHERE secret IS NULL").query(Integer.class).single())
+                .isEqualTo(1);
+    }
+
+    /** The exact message shows that the secret's own rule refused it, and that the message does not quote it. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    void invalidSecretIsRejectedWithoutQuotingItAndNotStored(String description, String secretInJson) {
+        MvcTestResult result = post(bodyWithSecret(secretInJson));
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).bodyJson().extractingPath("$.detail")
+                .isEqualTo("secret must be 16 to 255 visible ASCII characters without spaces");
+        assertThat(storedSubscriptions()).isEmpty();
+        assertThat(storedEventTypes()).isEmpty();
+    }
+
+    /** Each has a valid length unless its length is what makes it invalid. */
+    static Stream<Arguments> invalidSecretIsRejectedWithoutQuotingItAndNotStored() {
+        return Stream.of(
+                arguments("empty", ""),
+                arguments("too short", "x".repeat(15)),
+                arguments("too long", "x".repeat(256)),
+                arguments("space", "test secret 0123456789"),
+                arguments("NUL", "test-secret\\u0000-0123456789"),
+                arguments("not ASCII", "test-secret-é-0123456789"),
+                arguments("newline at the end", "x".repeat(16) + "\\n"));
+    }
+
+    private static String bodyWithSecret(String secretInJson) {
+        return """
+                { "url": "http://receiver:9000/a", "event_types": ["order.created"], "secret": "%s" }
+                """.formatted(secretInJson);
     }
 
     private void assertAcceptedAndStoredUnchanged(String url) throws UnsupportedEncodingException {
