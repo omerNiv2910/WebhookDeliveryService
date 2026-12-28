@@ -43,7 +43,7 @@ class EntityMappingTests {
 
     @Test
     void subscriberGetsAnIdAndKeepsItsUrlAndEventTypes() {
-        Subscriber subscriber = new Subscriber(SUBSCRIBER_URL, Set.of("order.created", "order.paid"));
+        Subscriber subscriber = new Subscriber(SUBSCRIBER_URL, Set.of("order.created", "order.paid"), null);
         entityManager.persist(subscriber);
         flushAndClear();
 
@@ -144,7 +144,7 @@ class EntityMappingTests {
     /** Persists an event and a subscriber, and returns a delivery between them that is not persisted yet. */
     private Delivery newDelivery() {
         Event event = new Event(EVENT_ID, "order.created", json("{}"));
-        Subscriber subscriber = new Subscriber(SUBSCRIBER_URL, Set.of("order.created"));
+        Subscriber subscriber = new Subscriber(SUBSCRIBER_URL, Set.of("order.created"), null);
         entityManager.persist(event);
         entityManager.persist(subscriber);
         return new Delivery(event, subscriber, NEXT_ATTEMPT_AT);

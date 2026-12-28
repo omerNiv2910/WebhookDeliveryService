@@ -121,6 +121,14 @@ class DatabaseSchemaTests {
         assertRejectedBy("deliveries_subscription_id_fkey", () -> insertDelivery(EVENT_ID, SUBSCRIPTION_ID));
     }
 
+    @Test
+    void emptySubscriptionSecretIsRejected() {
+        insertSubscription(SUBSCRIPTION_ID);
+
+        assertRejectedBy("subscriptions_secret_check",
+                () -> jdbc.sql("UPDATE subscriptions SET secret = ''").update());
+    }
+
     private void insertEvent(String id) {
         jdbc.sql("INSERT INTO events (id, type, payload) VALUES (?, 'order.created', '{}')")
                 .param(id)

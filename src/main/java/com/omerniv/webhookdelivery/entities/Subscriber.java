@@ -39,15 +39,22 @@ public class Subscriber {
     @Column(name = "event_type", nullable = false)
     private Set<String> eventTypes;
 
+    /** Signs this subscription's deliveries. Null means they are not signed. Must not be logged or returned. */
+    private String secret;
+
     /** Required by JPA. */
     protected Subscriber() {
     }
 
     @JsonCreator
-    public Subscriber(@JsonProperty("url") String url, @JsonProperty("event_types") Set<String> eventTypes) {
+    public Subscriber(
+            @JsonProperty("url") String url,
+            @JsonProperty("event_types") Set<String> eventTypes,
+            @JsonProperty("secret") String secret) {
         this.url = url;
         // A missing event_types becomes empty, so that SubscriberService rejects both the same way.
         this.eventTypes = eventTypes == null ? new HashSet<>() : new HashSet<>(eventTypes);
+        this.secret = secret;
     }
 
     /** Null until the subscriber is persisted. */
@@ -61,5 +68,9 @@ public class Subscriber {
 
     public Set<String> getEventTypes() {
         return Collections.unmodifiableSet(eventTypes);
+    }
+
+    public String getSecret() {
+        return secret;
     }
 }
