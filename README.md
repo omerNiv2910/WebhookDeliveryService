@@ -20,6 +20,14 @@ docker compose down
 
 Data is kept between runs. To delete it as well, run `docker compose down -v`.
 
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `RETRY_BASE_DELAY_MS` | `1000` | Wait before the first retry; doubles each time |
+| `DELIVERY_TIMEOUT_MS` | `5000` | Timeout for one delivery attempt |
+| `MAX_ATTEMPTS` | `5` | Total attempts, including the first |
+
 ## Verifying deliveries
 
 To have deliveries signed, add a `secret` when registering: 16 to 255 visible ASCII characters without spaces.
@@ -113,8 +121,10 @@ With more time, I would:
 
 1. Add a way to resend events from `events-dlt` and deliveries marked `failed`.
 2. Limit parallel requests per subscriber, claim in batches and add small jitter.
-3. Test two instances running together, and really kill the service during a delivery; the current test only simulates the crash.
+3. Really kill the service during a delivery in a test; the current test only simulates the crash.
 4. Delete finished events and their deliveries after a set time. An id sent again after that would count as new.
+5. Deliver events to each subscriber in the order they were received, even with retries. An event being retried would then hold back that subscriber's later events.
+6. Make it safe to run two instances of `app` at the same time. Claiming deliveries is already designed for it, but it has not been tested with two instances running.
 
 ## Known limitations
 
